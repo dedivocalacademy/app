@@ -1078,7 +1078,7 @@ function renderPenagihanTable() {
         <span class="badge ${badge}" style="font-size:13px">${icon} ${sisa}</span>
         ${Number(m.penyesuaian||0) ? `<span title="Penyesuaian manual" style="font-size:11px;color:var(--gold2);font-weight:700;margin-left:4px">🔧${Number(m.penyesuaian)>0?'+':''}${Number(m.penyesuaian)}</span>` : ''}
       </td>
-      <td>${Number(m.sesi_terpakai||0)}</td>
+      <td>${Number(m.sesi_terpakai||0)}${Number(m.sesi_hangus||0) ? ` <span style="font-size:11px;color:var(--muted);font-weight:700">🔒${Number(m.sesi_hangus)}</span>` : ''}</td>
       <td>${m.tgl_bayar_akhir ? `<span class="badge badge-green">${fmtTgl(m.tgl_bayar_akhir)}</span>` : '<span class="badge badge-yellow">Belum</span>'}</td>
       <td><button class="btn btn-sm btn-teal" onclick="openSPPMurid('${m.id}')">💳 Kelola</button></td>
     </tr>`;
@@ -1139,6 +1139,8 @@ async function loadSPPMurid(muridId) {
     const totalHangus= sppList.reduce((s,x) => s + Number(x.hangus||0), 0);
     const totalPaket = sppList.reduce((s,x) => s + Math.max(0, Number(x.paket_sesi||0) - Number(x.hangus||0)), 0);
     const totalBayar = sppList.reduce((s,x) => s + Number(x.nominal||0), 0);
+    const sesiHangus = sesiList.filter(s => String(s.status||'') === 'hangus').length;
+    const sesiHadir  = sesiList.length - sesiHangus;
     const sisaTotal  = totalPaket - sesiList.length + penyesuaian;
 
     rEl.innerHTML = `
@@ -1148,15 +1150,16 @@ async function loadSPPMurid(muridId) {
           <div style="font-size:11px;color:var(--muted);font-weight:700">Sisa Sesi</div>
         </div>
         <div style="text-align:center">
-          <div style="font-family:'Fredoka One',cursive;font-size:22px;color:var(--purple)">${sesiList.length}/${totalPaket}</div>
-          <div style="font-size:11px;color:var(--muted);font-weight:700">Terpakai/Dibayar</div>
+          <div style="font-family:'Fredoka One',cursive;font-size:22px;color:var(--purple)">${sesiHadir}/${totalPaket}</div>
+          <div style="font-size:11px;color:var(--muted);font-weight:700">Terpakai/Dibayar${sesiHangus?` <span style="color:var(--gold2)">+${sesiHangus} hangus</span>`:''}</div>
         </div>
         <div style="text-align:center">
           <div style="font-family:'Fredoka One',cursive;font-size:18px;color:var(--teal)">${fmtRp(totalBayar)}</div>
           <div style="font-size:11px;color:var(--muted);font-weight:700">Total Bayar</div>
         </div>
       </div>
-      ${totalHangus ? `<div style="margin-top:10px;background:#F9FAFB;border:1px solid var(--border);border-radius:9px;padding:8px 12px;font-size:12px;color:var(--muted);font-weight:700">🔒 ${totalHangus} sesi hangus (tidak terpakai, hak dilepas)</div>` : ''}
+      ${(totalHangus || sesiHangus) ? `<div style="margin-top:10px;background:#F9FAFB;border:1px solid var(--border);border-radius:9px;padding:8px 12px;font-size:12px;color:var(--muted);font-weight:700">🔒 ${totalHangus + sesiHangus} sesi hangus${sesiHangus ? ` · ${sesiHangus} dari presensi yang ditandai hangus` : ''}</div>` : ''}
+      <div style="margin-top:10px;font-size:11px;color:var(--muted)">💡 Klik chip tanggal untuk menandai sesi hangus (les tidak terjadi) tanpa menggeser sesi lain.</div>
       ${penyesuaian ? `<div style="margin-top:10px;background:#FFFBEB;border:1px solid #FDE68A;border-radius:9px;padding:8px 12px;font-size:12px;color:var(--gold2);font-weight:700">🔧 Penyesuaian manual: ${penyesuaian>0?'+':''}${penyesuaian} sesi</div>` : ''}
       ${sesiBelumBayar.length ? `<div style="margin-top:10px;background:#FEF2F2;border:1px solid #FECACA;border-radius:9px;padding:9px 12px;font-size:12px;color:var(--red);font-weight:700">⚠️ ${sesiBelumBayar.length} sesi belum tercover pembayaran: ${sesiBelumBayar.map(s=>fmtTgl(s.tanggal)).join(', ')}</div>` : ''}
     `;
@@ -1179,7 +1182,10 @@ async function loadSPPMurid(muridId) {
             </div>
             ${s._sesi.length ? `
             <div style="margin-top:6px;display:flex;flex-wrap:wrap;gap:4px">
-              ${s._sesi.map(ss => `<span style="background:#ECFDF5;color:var(--green);border-radius:6px;padding:2px 8px;font-size:11px;font-weight:700">📅 ${fmtTgl(ss.tanggal)}</span>`).join('')}
+              ${s._sesi.map(ss => {
+                const hangus = String(ss.status||'') === 'hangus';
+                return `<span onclick="toggleSesiHangus('${ss.id}', ${hangus})" title="${hangus?'Sesi hangus — klik untuk kembalikan jadi hadir':'Klik untuk tandai hangus (les tidak terjadi)'}" style="cursor:pointer;background:${hangus?'#F3F4F6':'#ECFDF5'};color:${hangus?'var(--muted)':'var(--green)'};border-radius:6px;padding:2px 8px;font-size:11px;font-weight:700;${hangus?'text-decoration:line-through;':''}">${hangus?'🔒':'📅'} ${fmtTgl(ss.tanggal)}</span>`;
+              }).join('')}
               ${Array.from({length:s._hangus}).map(() => `<span style="background:#F3F4F6;color:var(--muted);border-radius:6px;padding:2px 8px;font-size:11px;font-weight:700;text-decoration:line-through">🔒 hangus</span>`).join('')}
             </div>` : (s._hangus
                 ? `<div style="margin-top:6px;display:flex;flex-wrap:wrap;gap:4px">${Array.from({length:s._hangus}).map(() => `<span style="background:#F3F4F6;color:var(--muted);border-radius:6px;padding:2px 8px;font-size:11px;font-weight:700;text-decoration:line-through">🔒 hangus</span>`).join('')}</div>`
@@ -1335,6 +1341,23 @@ function editSPP(s) {
   f.scrollIntoView({ behavior:'smooth', block:'center' });
 }
 
+/** Tandai / batalkan status hangus pada satu presensi */
+async function toggleSesiHangus(sesiId, sedangHangus) {
+  const pesan = sedangHangus
+    ? 'Kembalikan sesi ini jadi HADIR?\n\nSesi akan dihitung sebagai pertemuan yang terjadi.'
+    : 'Tandai sesi ini HANGUS?\n\nPresensi tetap tersimpan dan tetap memakai slot paket,\nsehingga sesi setelahnya tidak bergeser.';
+  if (!confirm(pesan)) return;
+  try {
+    await API.updateKBM({ id: sesiId, status: sedangHangus ? '' : 'hangus' });
+    toast(sedangHangus ? 'Sesi dikembalikan jadi hadir' : 'Sesi ditandai hangus', 'success');
+    await loadPenagihan();
+    loadSPPMurid(currentSPPMuridId);
+    tabLoaded.murid = false;
+    tabLoaded.dashboard = false;
+    tabLoaded.laporan = false;
+  } catch(e) { toast(e.message, 'error'); }
+}
+
 /** Tutup periode — sisa slot yang tidak terpakai dinyatakan hangus */
 async function tutupPeriode(sppId, sisaSlot, hangusSekarang) {
   if (!confirm(`Tutup periode ini?\n\n${sisaSlot} sesi yang belum terpakai akan dinyatakan hangus.\nSesi berikutnya akan masuk ke pembayaran setelahnya.`)) return;
@@ -1473,7 +1496,7 @@ async function loadLaporan() {
         ? `<img src="${s.foto_url}" style="width:60px;height:60px;object-fit:cover;border-radius:8px;cursor:pointer;display:block" onclick="openFotoAdmin('${s.foto_url}')" title="Lihat foto">`
         : '<span style="color:var(--muted);font-size:12px">–</span>';
       return `<tr>
-        <td>${fmtTgl(s.tanggal)}</td>
+        <td>${fmtTgl(s.tanggal)}${String(s.status||'')==='hangus' ? ' <span class="badge badge-gray">🔒 Hangus</span>' : ''}</td>
         <td>${guru.nama || '–'}</td>
         <td><b>${murid.nama || '–'}</b></td>
         <td><span class="badge ${progBadgeClass(murid.program)}">${murid.program || '–'}</span></td>

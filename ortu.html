@@ -97,6 +97,7 @@ body{font-family:'Nunito',sans-serif;background:var(--bg);color:var(--dark);min-
 .badge{display:inline-flex;align-items:center;padding:3px 10px;border-radius:999px;font-size:11px;font-weight:700}
 .badge-green{background:#ECFDF5;color:var(--green)}
 .badge-teal{background:#F0FDFA;color:var(--teal)}
+.badge-gray{background:#F3F4F6;color:var(--muted)}
 .badge-yellow{background:#FFFBEB;color:var(--gold2)}
 .badge-purple{background:#F5F3FF;color:var(--purple2)}
 .badge-red{background:#FEF2F2;color:var(--red)}
@@ -323,7 +324,7 @@ function renderPaketWidget(paket, sisa) {
         <div class="paket-bar" style="width:${barW}%;background:${isLow ? '#F59E0B' : 'var(--teal)'}"></div>
       </div>
       <div style="display:flex;justify-content:space-between;margin-top:8px;font-size:11px;opacity:.6">
-        <span>${terpakai} sesi terpakai</span>
+        <span>${terpakai} sesi terpakai${Number(muridData.sesi_hangus||0) ? ` · ${Number(muridData.sesi_hangus)} hangus` : ''}</span>
         <span>${sisa} sesi tersisa</span>
       </div>
       ${warnHtml}
@@ -341,14 +342,17 @@ function renderLinkChips(linksData) {
   }).join('') + '</div>';
 }
 function kbmCardHtml(s) {
+  const hangus = String(s.status || '') === 'hangus';
   return `
-  <div class="kbm-card">
+  <div class="kbm-card"${hangus ? ' style="opacity:.75"' : ''}>
     <div class="kbm-head">
       <div>
-        <div class="kbm-tgl">📅 ${fmtTgl(s.tanggal)}</div>
+        <div class="kbm-tgl">${hangus ? '🔒' : '📅'} ${fmtTgl(s.tanggal)}</div>
         <div style="font-size:11px;color:var(--muted);margin-top:2px">Guru: ${guruData ? guruData.nama : '–'}</div>
       </div>
-      <span class="badge badge-teal">✓ Hadir</span>
+      ${hangus
+        ? '<span class="badge badge-gray">🔒 Hangus</span>'
+        : '<span class="badge badge-teal">✓ Hadir</span>'}
     </div>
     ${(s.today_lesson || s.links) ? `
     <div class="kbm-body">
@@ -467,6 +471,7 @@ function renderSPPContent() {
       <div class="card-title">🎯 Status Paket Sesi</div>
       <div class="info-row"><span style="color:var(--muted)">Total Sesi Dibayar</span><b>${totalPkt} sesi</b></div>
       <div class="info-row"><span style="color:var(--muted)">Terpakai</span><b>${terpakai} sesi</b></div>
+      ${Number(muridData.sesi_hangus||0) ? `<div class="info-row"><span style="color:var(--muted)">Hangus</span><b style="color:var(--muted)">🔒 ${Number(muridData.sesi_hangus)} sesi</b></div>` : ''}
       <div class="info-row"><span style="color:var(--muted)">Sisa</span><b style="color:${sisa <= 1 ? 'var(--red)' : 'var(--teal)'}">${sisa} sesi</b></div>
       <div style="padding-top:10px">
         <div class="paket-bar-wrap" style="background:#F3F4F6">

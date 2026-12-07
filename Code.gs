@@ -6,7 +6,9 @@
 //    murid    → id, nama, no_hp, program, paket_sesi, fee_per_sesi,
 //               guru_id, link_id, aktif, penyesuaian
 //    sesi     → id, guru_id, murid_id, tanggal, bulan,
-//               today_lesson, foto_url, links, created_at
+//               today_lesson, foto_url, links, created_at, status
+//               status: kosong = hadir, 'hangus' = sesi tidak terjadi
+//               (hak les dilepas; tetap memakai slot paket)
 //    spp      → id, murid_id, tgl_bayar, nominal, paket_sesi,
 //               tgl_mulai, tgl_selesai, keterangan, hangus
 //    settings → key, value
@@ -101,8 +103,8 @@ function setupSheets() {
 
   const sesiSh = getSheet(S.SESI);
   if (sesiSh.getLastRow() === 0) {
-    sesiSh.appendRow(['id','guru_id','murid_id','tanggal','bulan','today_lesson','foto_url','links','created_at']);
-    sesiSh.getRange(1,1,1,9).setFontWeight('bold').setBackground('#1C1026').setFontColor('#FFFFFF');
+    sesiSh.appendRow(['id','guru_id','murid_id','tanggal','bulan','today_lesson','foto_url','links','created_at','status']);
+    sesiSh.getRange(1,1,1,10).setFontWeight('bold').setBackground('#1C1026').setFontColor('#FFFFFF');
   }
 
   const settingsSh = getSheet(S.SETTINGS);
@@ -228,13 +230,17 @@ function deleteGuru(id) {
 /**
  * Hitung info sesi murid.
  * Total paket   = akumulasi (paket_sesi − hangus) dari semua pembayaran SPP.
- *                 Sesi hangus = hak les yang dilepas, mengurangi kuota.
+ *                 hangus di level SPP = slot sisa yang ditutup tanpa presensi.
+ * Terpakai      = presensi yang benar-benar terjadi (status bukan 'hangus').
+ * Sesi hangus   = presensi tercatat tapi les tidak terjadi; tetap memakai slot
+ *                 paket, jadi sesi setelahnya tidak bergeser.
  * Penyesuaian   = koreksi manual admin (+ menambah sisa, − mengurangi).
- *                 Dipakai untuk menetralkan sesi lama sebelum sistem SPP.
- * Sisa = total_paket − terpakai + penyesuaian  (bisa NEGATIF)
+ * Sisa = total_paket − terpakai − sesi_hangus + penyesuaian  (bisa NEGATIF)
  */
 function hitungSesiMurid(m, sesiAll, sppAll) {
-  const terpakai   = sesiAll.filter(s => String(s.murid_id) === String(m.id)).length;
+  const sesiMurid  = sesiAll.filter(s => String(s.murid_id) === String(m.id));
+  const sesiHangus = sesiMurid.filter(s => String(s.status || '') === 'hangus').length;
+  const terpakai   = sesiMurid.length - sesiHangus;
   const sppMurid   = sppAll.filter(s => String(s.murid_id) === String(m.id));
   const totalBayar = sppMurid.reduce((sum, s) =>
     sum + Math.max(0, Number(s.paket_sesi || 0) - Number(s.hangus || 0)), 0);
@@ -244,9 +250,10 @@ function hitungSesiMurid(m, sesiAll, sppAll) {
   return {
     ...m,
     sesi_terpakai:   terpakai,
+    sesi_hangus:     sesiHangus,
     total_paket:     totalPaket,
     penyesuaian:     penyesuaian,
-    sisa_sesi:       totalPaket - terpakai + penyesuaian,
+    sisa_sesi:       totalPaket - terpakai - sesiHangus + penyesuaian,
     jumlah_bayar:    sppMurid.length,
     tgl_bayar_akhir: lastSPP ? lastSPP.tgl_bayar : '',
   };
@@ -424,7 +431,7 @@ function addKBM(d) {
   const bulan = getBulan(d.tanggal);
   getSheet(S.SESI).appendRow([
     id, d.guru_id, d.murid_id, d.tanggal, bulan,
-    d.today_lesson || '', d.foto_url || '', d.links || '', today(),
+    d.today_lesson || '', d.foto_url || '', d.links || '', today(), d.status || '',
   ]);
   return ok({ id, bulan });
 }
@@ -442,6 +449,7 @@ function updateKBM(d) {
       if (d.today_lesson !== undefined) set('today_lesson', d.today_lesson || '');
       if (d.foto_url     !== undefined) set('foto_url', d.foto_url || '');
       if (d.links        !== undefined) set('links', d.links || '');
+      if (d.status       !== undefined) set('status', d.status || '');
       return ok({ updated: true });
     }
   }

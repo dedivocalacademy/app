@@ -137,6 +137,7 @@ main{max-width:680px;margin:0 auto;padding:16px 14px 16px}
 .badge{display:inline-flex;align-items:center;padding:3px 10px;border-radius:999px;font-size:11px;font-weight:700}
 .badge-green{background:#ECFDF5;color:var(--green)}
 .badge-teal{background:#F0FDFA;color:var(--teal)}
+.badge-gray{background:#F3F4F6;color:var(--muted)}
 .badge-red{background:#FEF2F2;color:var(--red)}
 .badge-yellow{background:#FFFBEB;color:var(--gold2)}
 .prog-online{background:#EEF2FF;color:#4338CA}
@@ -768,7 +769,7 @@ function renderHistori() {
         <div style="min-width:0;flex:1">
           <div class="sesi-murid">${m.nama || '–'}</div>
           <div style="margin-top:4px"><span class="badge ${progBadgeClass(m.program)}">${m.program||'–'}</span></div>
-          <div class="sesi-tgl">📅 ${fmtTgl(s.tanggal)}</div>
+          <div class="sesi-tgl">${String(s.status||'')==='hangus' ? '🔒' : '📅'} ${fmtTgl(s.tanggal)}${String(s.status||'')==='hangus' ? ' <span class="badge badge-gray">Hangus</span>' : ''}</div>
         </div>
         <div style="display:flex;align-items:center;gap:6px;flex-shrink:0">
           <button onclick='openEditKBM(${JSON.stringify(s)})' style="background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:5px 10px;font-size:12px;font-weight:700;cursor:pointer">✏️ Edit</button>
