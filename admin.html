@@ -1543,7 +1543,10 @@ async function loadPenggajian() {
 
     let grandTotal = 0;
     const rows = allGuru.filter(g => g.aktif !== 'nonaktif').map(g => {
-      const sesiGuru = sesiList.filter(s => s.guru_id === g.id);
+      const semuaSesi = sesiList.filter(s => s.guru_id === g.id);
+      // Sesi hangus tidak dibayar — les tidak terjadi
+      const sesiGuru  = semuaSesi.filter(s => String(s.status||'') !== 'hangus');
+      const jmlHangus = semuaSesi.length - sesiGuru.length;
       // Kalkulasi total fee dari fee_per_sesi tiap murid (fallback ke guru fee)
       let total = 0;
       sesiGuru.forEach(s => {
@@ -1566,7 +1569,7 @@ async function loadPenggajian() {
 
       return `<tr>
         <td><b>${g.nama}</b></td>
-        <td><b>${sesiGuru.length}</b> sesi</td>
+        <td><b>${sesiGuru.length}</b> sesi${jmlHangus ? `<div style="font-size:11px;color:var(--muted);font-weight:700;margin-top:2px">🔒 ${jmlHangus} hangus</div>` : ''}</td>
         <td style="font-size:12px">${feeDetail}</td>
         <td class="gaji-guru-amount" style="font-family:'Fredoka One',cursive;font-size:18px;color:var(--purple2)">${fmt(total)}</td>
         <td>
@@ -1605,7 +1608,7 @@ async function showDetailSesi(guruId, guruNama, bulan) {
         <div>${ss.sort((a,b)=>a.tanggal>b.tanggal?1:-1).map(s => `
           <div style="padding:8px 0;border-bottom:1px solid var(--border);font-size:13px">
             <div style="display:flex;justify-content:space-between">
-              <span>📅 ${fmtTgl(s.tanggal)}</span>
+              <span${String(s.status||'')==='hangus' ? ' style="opacity:.6"' : ''}>${String(s.status||'')==='hangus' ? '🔒' : '📅'} ${fmtTgl(s.tanggal)}${String(s.status||'')==='hangus' ? ' <span class="badge badge-gray">Hangus · tidak dibayar</span>' : ''}</span>
               ${s.foto_url ? `<img src="${s.foto_url}" style="width:40px;height:40px;object-fit:cover;border-radius:7px;cursor:pointer" onclick="openFotoAdmin('${s.foto_url}')">` : ''}
             </div>
             ${s.today_lesson ? `<div style="color:var(--muted);font-size:12px;margin-top:3px">📖 ${s.today_lesson}</div>` : ''}

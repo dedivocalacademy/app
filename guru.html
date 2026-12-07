@@ -430,13 +430,16 @@ async function initApp() {
     const muridOpts = muridSaya.map(m => `<option value="${m.id}">${m.nama}</option>`).join('');
     document.getElementById('filtHistoriMurid').innerHTML = '<option value="">Semua Murid</option>' + muridOpts;
 
-    const totalSesi = (sesi || []).length;
-    const totalFee  = hitungTotalFee(sesi || []);
+    const semuaSesi = sesi || [];
+    const jmlHangus = semuaSesi.filter(isHangus).length;
+    const totalSesi = semuaSesi.length - jmlHangus;
+    const totalFee  = hitungTotalFee(semuaSesi);
     document.getElementById('chipMurid').textContent = muridSaya.length + ' murid';
     document.getElementById('chipSesi').textContent  = totalSesi + ' sesi bln ini';
     document.getElementById('chipFee').textContent   = 'Fee: Rp ' + Math.round(totalFee/1000) + 'rb';
     document.getElementById('feeEstimasi').textContent = fmt(totalFee);
-    document.getElementById('feeDetail').textContent   = totalSesi + ' sesi (fee per murid)';
+    document.getElementById('feeDetail').textContent   =
+      totalSesi + ' sesi dibayar' + (jmlHangus ? ` · ${jmlHangus} hangus` : '');
 
     renderBerandaMurid();
     renderBerandaSesi(sesi || []);
@@ -486,6 +489,7 @@ function renderBerandaSesi(sesiList) {
         <div>
           <b>${fmtTgl(s.tanggal)}</b>
           <span style="color:var(--muted);margin-left:8px">${m.nama || '–'}</span>
+          ${isHangus(s) ? ' <span class="badge badge-gray">🔒 Hangus</span>' : ''}
         </div>
         <div style="display:flex;align-items:center;gap:6px">
           ${s.foto_url ? `<img src="${s.foto_url}" style="width:36px;height:36px;object-fit:cover;border-radius:7px;cursor:pointer" onclick="lihatFoto('${s.foto_url}')">` : ''}
@@ -660,12 +664,14 @@ async function simpanKBM() {
     // Refresh beranda
     const bln  = thisBulan();
     const sesi = await API.getSesi({ guru_id: currentGuru.id, bulan: bln }) || [];
-    const totalSesi = sesi.length;
+    const jmlHangus = sesi.filter(isHangus).length;
+    const totalSesi = sesi.length - jmlHangus;
     const totalFee  = hitungTotalFee(sesi);
     document.getElementById('chipSesi').textContent    = totalSesi + ' sesi bln ini';
     document.getElementById('chipFee').textContent     = 'Fee: Rp ' + Math.round(totalFee/1000) + 'rb';
     document.getElementById('feeEstimasi').textContent = fmt(totalFee);
-    document.getElementById('feeDetail').textContent   = totalSesi + ' sesi (fee per murid)';
+    document.getElementById('feeDetail').textContent   =
+      totalSesi + ' sesi dibayar' + (jmlHangus ? ` · ${jmlHangus} hangus` : '');
     renderBerandaSesi(sesi);
 
     const allMurid = await API.getMurid() || [];
@@ -816,9 +822,13 @@ function closeModalFoto() {
   document.getElementById('modalFoto').classList.remove('open');
 }
 
+// ─── HELPER: sesi hangus (les tidak terjadi / salah presensi) ───
+function isHangus(s) { return String(s.status || '') === 'hangus'; }
+
 // ─── HELPER: hitung total fee dari list sesi (per murid) ────
+// Sesi hangus tidak dihitung — les tidak terjadi, jadi tidak ada fee.
 function hitungTotalFee(sesiList) {
-  return sesiList.reduce((sum, s) => {
+  return sesiList.filter(s => !isHangus(s)).reduce((sum, s) => {
     const m = muridSaya.find(x => x.id === s.murid_id) || {};
     return sum + Number(m.fee_per_sesi || currentGuru.fee_per_sesi || 0);
   }, 0);
@@ -830,8 +840,10 @@ async function loadFeeRekap() {
   const el    = document.getElementById('feeRekapContent');
   el.innerHTML = '<span class="spinner"></span>';
   try {
-    const sesi     = await API.getSesi({ guru_id: currentGuru.id, bulan }) || [];
-    const totalFee = hitungTotalFee(sesi);
+    const sesi       = await API.getSesi({ guru_id: currentGuru.id, bulan }) || [];
+    const totalFee   = hitungTotalFee(sesi);
+    const jmlHangus  = sesi.filter(isHangus).length;
+    const jmlDibayar = sesi.length - jmlHangus;
 
     const byMurid = {};
     sesi.forEach(s => {
@@ -845,23 +857,29 @@ async function loadFeeRekap() {
         <div>
           <div class="fee-label">Total Fee – ${bulan}</div>
           <div class="fee-val" style="font-size:26px">${fmt(totalFee)}</div>
-          <div class="fee-detail">${sesi.length} sesi (fee per murid)</div>
+          <div class="fee-detail">${jmlDibayar} sesi dibayar${jmlHangus ? ` · ${jmlHangus} hangus (tidak dihitung)` : ''}</div>
         </div>
         <span style="font-size:36px">💰</span>
       </div>
-      ${Object.entries(byMurid).map(([mid, {nama, fee, sesi: ss}]) => `
+      ${jmlHangus ? `<div style="background:#F9FAFB;border:1.5px solid var(--border);border-radius:11px;padding:10px 13px;margin-bottom:12px;font-size:12px;color:var(--muted);font-weight:700">🔒 ${jmlHangus} sesi ditandai hangus oleh admin — les tidak terjadi, jadi tidak masuk hitungan fee.</div>` : ''}
+      ${Object.entries(byMurid).map(([mid, {nama, fee, sesi: ss}]) => {
+        const hadir = ss.filter(s => !isHangus(s)).length;
+        const hgs   = ss.length - hadir;
+        return `
         <div class="section-card">
-          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;gap:8px">
             <b>${nama}</b>
-            <span class="badge badge-teal">${ss.length} sesi · ${fmt(ss.length * fee)} <span style="font-size:10px;opacity:.7">(${fmt(fee)}/sesi)</span></span>
+            <span class="badge badge-teal">${hadir} sesi · ${fmt(hadir * fee)} <span style="font-size:10px;opacity:.7">(${fmt(fee)}/sesi)</span></span>
           </div>
-          ${ss.sort((a,b)=>a.tanggal>b.tanggal?1:-1).map(s =>
-            `<div style="font-size:12px;color:var(--muted);padding:5px 0;border-bottom:1px solid var(--border)">
-              📅 ${fmtTgl(s.tanggal)}${s.today_lesson ? ' — ' + s.today_lesson.substring(0,40) : ''}
-            </div>`
-          ).join('')}
-        </div>
-      `).join('') || '<div class="empty-state">Belum ada sesi</div>'}
+          ${hgs ? `<div style="font-size:11px;color:var(--muted);margin-bottom:6px">🔒 ${hgs} sesi hangus tidak dihitung</div>` : ''}
+          ${ss.sort((a,b)=>a.tanggal>b.tanggal?1:-1).map(s => {
+            const h = isHangus(s);
+            return `<div style="font-size:12px;color:var(--muted);padding:5px 0;border-bottom:1px solid var(--border)${h?';opacity:.6':''}">
+              ${h?'🔒':'📅'} ${fmtTgl(s.tanggal)}${h ? ' <span class="badge badge-gray">Hangus</span>' : ''}${s.today_lesson ? ' — ' + s.today_lesson.substring(0,40) : ''}
+            </div>`;
+          }).join('')}
+        </div>`;
+      }).join('') || '<div class="empty-state">Belum ada sesi</div>'}
     `;
   } catch(e) {
     el.innerHTML = '<div style="color:red">' + e.message + '</div>';
